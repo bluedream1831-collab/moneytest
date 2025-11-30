@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>基金配息配置試算器 (自選版)</title>
+    <style>
+        body { font-family: "Microsoft JhengHei", sans-serif; background-color: #f0f2f5; padding: 20px; }
+        .container { max-width: 950px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #2c3e50; margin-bottom: 10px; }
+        .subtitle { text-align: center; color: #7f8c8d; font-size: 0.9em; margin-bottom: 30px; }
+        
+        /* 輸入區塊樣式 */
+        .control-panel { background-color: #f8f9fa; padding: 20px; border-radius: 8px; border: 1px solid #e9ecef; display: flex; flex-wrap: wrap; justify-content: space-around; align-items: flex-end; gap: 15px; }
+        .input-group { display: flex; flex-direction: column; }
+        .input-group label { margin-bottom: 5px; font-weight: bold; color: #495057; }
+        input[type="number"], select { padding: 10px; width: 220px; font-size: 16px; border: 1px solid #ced4da; border-radius: 5px; background-color: #fff; }
+        
+        button { padding: 10px 30px; font-size: 16px; background-color: #0d6efd; color: white; border: none; border-radius: 5px; cursor: pointer; transition: background 0.3s; height: 42px; }
+        button:hover { background-color: #0b5ed7; }
+
+        /* 表格樣式 */
+        table { width: 100%; border-collapse: collapse; margin-top: 30px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        th, td { border: 1px solid #dee2e6; padding: 15px; text-align: center; vertical-align: middle; }
+        th { background-color: #343a40; color: #fff; font-weight: 500; }
+        tr:nth-child(even) { background-color: #f8f9fa; }
+        tr:hover { background-color: #e9ecef; }
+        
+        .ratio-col { font-weight: bold; color: #0d6efd; font-size: 1.1em; }
+        .money-col { font-family: Consolas, Monaco, monospace; font-weight: bold; }
+        .result-a { color: #d63384; font-weight: bold; background-color: #fff0f6; }
+        .result-b { color: #198754; font-weight: bold; background-color: #f0fff4; }
+        
+        .fund-hint { display: block; font-size: 0.75em; font-weight: normal; margin-top: 4px; opacity: 0.9; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>配息基金資產配置試算</h1>
+    <p class="subtitle">自由切換配息率，試算 1:9 / 2:8 / 3:7 策略現金流</p>
+    
+    <!-- 控制面板 -->
+    <div class="control-panel">
+        <div class="input-group">
+            <label for="totalAmount">1. 總投入資金 (TWD)</label>
+            <input type="number" id="totalAmount" placeholder="例如：1000000" value="1000000">
+        </div>
+
+        <div class="input-group">
+            <label for="rateA">2. 方案 A 年化配息率</label>
+            <select id="rateA" onchange="updateFundName('A')">
+                <option value="10">10% (積極型)</option>
+                <option value="9" selected>9% (安聯/施羅德)</option>
+                <option value="7">7% (平衡型)</option>
+                <option value="6">6% (貝萊德)</option>
+            </select>
+        </div>
+
+        <div class="input-group">
+            <label for="rateB">3. 方案 B 年化配息率</label>
+            <select id="rateB" onchange="updateFundName('B')">
+                <option value="10">10% (積極型)</option>
+                <option value="9">9% (安聯/施羅德)</option>
+                <option value="7">7% (平衡型)</option>
+                <option value="6" selected>6% (貝萊德)</option>
+            </select>
+        </div>
+
+        <button onclick="calculate()">開始計算</button>
+    </div>
+
+    <!-- 結果表格 -->
+    <table id="resultTable" style="display:none;">
+        <thead>
+            <tr>
+                <th width="12%">策略比例<br><small>(累積:配息)</small></th>
+                <th width="20%">累積型/內滾型<br>保留金額</th>
+                <th width="20%">配息型<br>投入成本</th>
+                <th width="24%" style="background-color: #a61e4d;">
+                    方案 A 月領金額
+                    <span id="headerFundA" class="fund-hint">9% (安聯/施羅德)</span>
+                </th>
+                <th width="24%" style="background-color: #0f5132;">
+                    方案 B 月領金額
+                    <span id="headerFundB" class="fund-hint">6% (貝萊德)</span>
+                </th>
+            </tr>
+        </thead>
+        <tbody id="tableBody">
+            <!-- JS 自動生成 -->
+        </tbody>
+    </table>
+    
+    <div style="margin-top: 25px; font-size: 0.85em; color: #6c757d; line-height: 1.5;">
+        <strong>※ 基金標的對照參考：</strong><br>
+        10%：積極型高收益債或新興市場債<br>
+        9%：安聯收益成長、施羅德環球收益成長<br>
+        7%：複合債或平衡型基金<br>
+        6%：貝萊德全球智慧數據股票入息<br>
+        <br>
+        (註：配息金額計算公式 = 配息部位本金 × 年配息率 ÷ 12。本試算未包含手續費及匯差風險。)
+    </div>
+</div>
+
+<script>
+    // 定義配息率對應的基金名稱
+    const fundMap = {
+        "10": "積極型 / 股票收益",
+        "9": "安聯收益成長 / 施羅德環球",
+        "7": "平衡型 / 複合債",
+        "6": "貝萊德全球智慧數據"
+    };
+
+    // 格式化金額 (加逗號)
+    function formatMoney(n) {
+        return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    }
+
+    // 當下拉選單改變時，更新表頭文字
+    function updateFundName(type) {
+        let rate = document.getElementById('rate' + type).value;
+        let label = document.getElementById('headerFund' + type);
+        let name = fundMap[rate] || "自選配息率";
+        label.innerText = `${rate}% (${name})`;
+    }
+
+    function calculate() {
+        // 1. 取得輸入值
+        let total = parseFloat(document.getElementById('totalAmount').value);
+        let rateA = parseFloat(document.getElementById('rateA').value);
+        let rateB = parseFloat(document.getElementById('rateB').value);
+
+        // 簡單驗證
+        if (isNaN(total) || total <= 0) {
+            alert("請輸入有效的總金額");
+            return;
+        }
+
+        // 2. 定義三種比例 (累積 : 配息)
+        let scenarios = [
+            { accum: 1, income: 9 }, // 1:9
+            { accum: 2, income: 8 }, // 2:8
+            { accum: 3, income: 7 }  // 3:7
+        ];
+
+        let html = "";
+
+        // 3. 迴圈計算每一列
+        scenarios.forEach(s => {
+            // 計算本金分配
+            let accumMoney = total * (s.accum / 10);
+            let incomeMoney = total * (s.income / 10);
+
+            // 計算月配息 (本金 * 年率 / 12)
+            let monthlyA = (incomeMoney * (rateA / 100)) / 12;
+            let monthlyB = (incomeMoney * (rateB / 100)) / 12;
+
+            html += `
+            <tr>
+                <td class="ratio-col">${s.accum} : ${s.income}</td>
+                <td>$${formatMoney(accumMoney)}</td>
+                <td>$${formatMoney(incomeMoney)}</td>
+                <td class="result-a">$${formatMoney(monthlyA)}</td>
+                <td class="result-b">$${formatMoney(monthlyB)}</td>
+            </tr>
+            `;
+        });
+
+        // 4. 輸出結果
+        document.getElementById('tableBody').innerHTML = html;
+        document.getElementById('resultTable').style.display = "table";
+        
+        // 確保表頭文字正確 (防止用戶沒切換就直接按計算)
+        updateFundName('A');
+        updateFundName('B');
+    }
+    
+    // 初始化頁面時執行一次表頭更新
+    window.onload = function() {
+        updateFundName('A');
+        updateFundName('B');
+    }
+</script>
+
+</body>
+</html>
